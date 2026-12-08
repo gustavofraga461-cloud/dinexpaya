@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun DinexApp(vm: FinanceViewModel = viewModel()) {
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
+    var addKind by remember { mutableStateOf("DESPESA") }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var hideValues by remember { mutableStateOf(false) }
     var transactionFilter by remember { mutableStateOf("TODAS") }
@@ -79,24 +80,24 @@ class MainActivity : ComponentActivity() {
                 val items = listOf("Início", "Análises", "Adicionar", "Contas", "Perfil")
                 val icons = listOf(Icons.Default.Home, Icons.Default.QueryStats, Icons.Default.AddCircle, Icons.Default.AccountBalanceWallet, Icons.Default.Person)
                 items.forEachIndexed { index, label ->
-                    NavigationBarItem(selected = tab == index, onClick = { if (index == 2) showAdd = true else tab = index }, icon = { Icon(icons[index], null, modifier = Modifier.size(21.dp)) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, unselectedIconColor = Muted, unselectedTextColor = Muted, indicatorColor = Accent.copy(alpha = .13f)))
+                    NavigationBarItem(selected = tab == index, onClick = { if (index == 2) { addKind = "DESPESA"; showAdd = true } else tab = index }, icon = { Icon(icons[index], null, modifier = Modifier.size(21.dp)) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, unselectedIconColor = Muted, unselectedTextColor = Muted, indicatorColor = Accent.copy(alpha = .13f)))
                 }
             }
         },
         floatingActionButton = {
-            if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }, containerColor = Accent, contentColor = White, shape = RoundedCornerShape(17.dp)) { Icon(Icons.Default.Add, "Adicionar movimentação") }
+            if (tab == 0 || tab == 1) FloatingActionButton(onClick = { addKind = "DESPESA"; showAdd = true }, containerColor = Accent, contentColor = White, shape = RoundedCornerShape(17.dp)) { Icon(Icons.Default.Add, "Adicionar movimentação") }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                0 -> HomeScreen(balance, monthTransactions, transactions, hideValues, { hideValues = !hideValues }, onAdd = { showAdd = true }, onAll = { tab = 1 }, onAccounts = { tab = 3 })
+                0 -> HomeScreen(balance, monthTransactions, transactions, hideValues, { hideValues = !hideValues }, onAddIncome = { addKind = "RECEITA"; showAdd = true }, onAddExpense = { addKind = "DESPESA"; showAdd = true }, onAll = { tab = 1 }, onAccounts = { tab = 3 })
                 1 -> AnalysisScreen(monthTransactions, transactions, budgets, categories, onDelete = vm::deleteTransaction, onEdit = { editingTransaction = it })
                 3 -> AccountsScreen(accounts, transactions, vm)
                 4 -> ProfileScreen(vm, categories, goals, budgets, hideValues, { hideValues = !hideValues })
             }
         }
     }
-    if (showAdd) TransactionDialog(accounts, categories, onDismiss = { showAdd = false }, onSave = { amount, desc, category, account, kind, date, time, notes, recurring -> vm.saveTransaction(amount, desc, category, account, kind, date, time, notes, recurring); showAdd = false })
+    if (showAdd) TransactionDialog(accounts, categories, initialKind = addKind, onDismiss = { showAdd = false }, onSave = { amount, desc, category, account, kind, date, time, notes, recurring -> vm.saveTransaction(amount, desc, category, account, kind, date, time, notes, recurring); showAdd = false })
     editingTransaction?.let { item -> TransactionDialog(accounts, categories, initial = item, onDismiss = { editingTransaction = null }, onSave = { amount, desc, category, account, kind, date, time, notes, recurring -> vm.saveTransaction(amount, desc, category, account, kind, date, time, notes, recurring, item.id); editingTransaction = null }) }
 }
 
@@ -112,40 +113,132 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun HomeScreen(balance: Long, month: List<TransactionEntity>, all: List<TransactionEntity>, hidden: Boolean, onToggle: () -> Unit, onAdd: () -> Unit, onAll: () -> Unit, onAccounts: () -> Unit) {
+@Composable private fun HomeScreen(balance: Long, month: List<TransactionEntity>, all: List<TransactionEntity>, hidden: Boolean, onToggle: () -> Unit, onAddIncome: () -> Unit, onAddExpense: () -> Unit, onAll: () -> Unit, onAccounts: () -> Unit) {
     val income = month.filter { it.kind == "RECEITA" }.sumOf { it.amountCents }
     val expense = month.filter { it.kind == "DESPESA" }.sumOf { it.amountCents }
-    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", Locale("pt", "BR"))).replaceFirstChar { it.uppercase() }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale("pt", "BR"))).replaceFirstChar { it.uppercase() }
+    LazyColumn(
+        Modifier.fillMaxSize().background(Ink),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         item {
-            Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Accent.copy(alpha = .15f))); Spacer(Modifier.width(9.dp)); Text("DINEX", color = White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp) }
-                    Spacer(Modifier.height(17.dp)); Text(date, color = Muted, fontSize = 11.sp); Text("Olá, vamos organizar?", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(43.dp).clip(RoundedCornerShape(15.dp)).background(Accent), Alignment.Center) {
+                    Text("D", color = White, fontSize = 27.sp, fontWeight = FontWeight.Black)
                 }
-                IconButton(onClick = onToggle) { Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Ocultar valores", tint = Muted) }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("DINEX", color = White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp)
+                    Text("CONTROLE FINANCEIRO", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                }
+                IconButton(onClick = onToggle) {
+                    Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Ocultar valores", tint = Muted)
+                }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(25.dp), colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text("PATRIMÔNIO TOTAL", color = Muted, fontSize = 10.sp, letterSpacing = 1.3.sp); Spacer(Modifier.weight(1f)); Spacer(Modifier.size(8.dp).clip(CircleShape).background(Positive)) }
-                    Spacer(Modifier.height(8.dp)); Text(if (hidden) "••••••••" else Money.format(balance), color = White, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("Saldo calculado pelas suas contas", color = Muted, fontSize = 11.sp)
-                    Spacer(Modifier.height(19.dp)); HorizontalDivider(color = Color.White.copy(alpha = .07f)); Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.ArrowDownward, null, tint = Positive, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Receitas do mês", color = Muted, fontSize = 11.sp) }; Text(if (hidden) "••••" else Money.format(income), color = Positive, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-                        Column(horizontalAlignment = Alignment.End) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.ArrowUpward, null, tint = Accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Despesas do mês", color = Muted, fontSize = 11.sp) }; Text(if (hidden) "••••" else Money.format(expense), color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            Column {
+                Text("RESUMO GERAL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Seu dinheiro,\nsob controle.", color = White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(date, color = Muted, fontSize = 12.sp)
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(25.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF25171C))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(21.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("SALDO TOTAL", color = Color(0xFFD7AEB2), fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.clip(CircleShape).background(Color(0xFF4A252E)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                            Text("ATUALIZADO", color = Color(0xFFF1BFC4), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(if (hidden) "R$ ••••••" else Money.format(balance), color = White, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.height(18.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccountBalanceWallet, null, tint = Color(0xFFF0B5BC), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Saldo das suas contas", color = Color(0xFFD7AEB2), fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("100% manual", color = Color(0xFFF0B5BC), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { QuickAction("Adicionar", Icons.Default.Add, Accent, onAdd, Modifier.weight(1f)); QuickAction("Análises", Icons.Default.QueryStats, Positive, onAll, Modifier.weight(1f)); QuickAction("Contas", Icons.Default.AccountBalanceWallet, White, onAccounts, Modifier.weight(1f)) } }
-        item { SectionHeader("Movimentações recentes", "Ver todas", onAll) }
-        if (all.isEmpty()) item { EmptyState("Seu financeiro começa aqui", "Cadastre sua primeira receita ou despesa para visualizar sua evolução.", Icons.Default.ReceiptLong, onAdd) }
-        else items(all.take(5), key = { it.id }) { TransactionRow(it, hidden) }
-        item { Text("Seus dados ficam salvos neste aparelho.", color = Muted.copy(alpha = .7f), fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                SummaryTile("ENTRADAS", income, Positive, Icons.Default.TrendingUp, hidden, Modifier.weight(1f))
+                SummaryTile("SAÍDAS", expense, Accent, Icons.Default.TrendingDown, hidden, Modifier.weight(1f))
+            }
+        }
+        item {
+            Text("ATALHOS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HomeAction("Nova receita", Icons.Default.Add, Positive, onAddIncome, Modifier.weight(1f))
+                HomeAction("Nova despesa", Icons.Default.Remove, Accent, onAddExpense, Modifier.weight(1f))
+                HomeAction("Minhas contas", Icons.Default.AccountBalanceWallet, White, onAccounts, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Últimas movimentações", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Acompanhe o que entrou e saiu", color = Muted, fontSize = 10.sp)
+                }
+                TextButton(onClick = onAll) { Text("Ver todas", color = Accent, fontSize = 11.sp) }
+            }
+        }
+        if (all.isEmpty()) {
+            item { EmptyState("Tudo começa com o primeiro lançamento", "Adicione uma receita ou despesa para montar seu histórico financeiro.", Icons.Default.ReceiptLong, onAddExpense) }
+        } else {
+            items(all.take(6), key = { it.id }) { TransactionRow(it, hidden) }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Lock, null, tint = Muted.copy(alpha = .7f), modifier = Modifier.size(11.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Seus dados ficam armazenados neste aparelho", color = Muted.copy(alpha = .7f), fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@Composable private fun SummaryTile(title: String, value: Long, tint: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, hidden: Boolean, modifier: Modifier) {
+    Card(modifier, shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(title, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(if (hidden) "••••••" else Money.format(value), color = if (title == "ENTRADAS") Positive else White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Neste mês", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(17.dp)).background(Panel).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(35.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = .13f)), Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(label, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -260,8 +353,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun ProfileAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Accent); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Muted, fontSize = 10.sp) }; Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
 
-@Composable private fun TransactionDialog(accounts: List<AccountEntity>, categories: List<CategoryEntity>, initial: TransactionEntity? = null, onDismiss: () -> Unit, onSave: (Long, String, String, String, String, LocalDate, String, String, Boolean) -> Unit) {
-    var kind by remember { mutableStateOf(initial?.kind ?: "DESPESA") }
+@Composable private fun TransactionDialog(accounts: List<AccountEntity>, categories: List<CategoryEntity>, initial: TransactionEntity? = null, initialKind: String = "DESPESA", onDismiss: () -> Unit, onSave: (Long, String, String, String, String, LocalDate, String, String, Boolean) -> Unit) {
+    var kind by remember { mutableStateOf(initial?.kind ?: initialKind) }
     var amount by remember { mutableStateOf(initial?.let { "${it.amountCents / 100},${(it.amountCents % 100).toString().padStart(2, '0')}" } ?: "") }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id ?: "") }

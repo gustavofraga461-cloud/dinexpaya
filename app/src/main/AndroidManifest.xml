@@ -3,6 +3,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:label="DINEX"
+        android:icon="@drawable/ic_dinex"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity
