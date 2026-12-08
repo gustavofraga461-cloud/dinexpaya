@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun ProfileScreen(vm: FinanceViewModel, categories: List<CategoryEntity>, goals: List<GoalEntity>, budgets: List<BudgetEntity>, hidden: Boolean, onToggleHidden: () -> Unit) {
-    var goalDialog by remember { mutableStateOf(false) }; var budgetDialog by remember { mutableStateOf(false) }; var categoryDialog by remember { mutableStateOf(false) }; var openFinance by remember { mutableStateOf(false) }; var backup by remember { mutableStateOf<String?>(null) }
+    var goalDialog by remember { mutableStateOf(false) }; var budgetDialog by remember { mutableStateOf(false) }; var categoryDialog by remember { mutableStateOf(false) }; var backup by remember { mutableStateOf<String?>(null) }
     ScreenColumn("Perfil", "Preferências e planejamento") {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 25.dp)) {
             item { Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(48.dp).clip(CircleShape).background(Accent.copy(alpha = .18f)), Alignment.Center) { Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(26.dp)) }; Spacer(Modifier.width(12.dp)); Column { Text("Meu DINEX", color = White, fontWeight = FontWeight.Bold); Text("Perfil local • dados neste aparelho", color = Muted, fontSize = 10.sp) } } } }
@@ -246,8 +246,7 @@ class MainActivity : ComponentActivity() {
             item { SectionHeader("Preferências") }
             item { ProfileAction("Ocultar valores", if (hidden) "Valores estão ocultos" else "Valores estão visíveis", Icons.Default.Visibility) { onToggleHidden() } }
             item { Text("Moeda: Real brasileiro (R$)     •     Tema: Escuro", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
-            item { SectionHeader("Integrações e dados") }
-            item { ProfileAction("Open Finance", "Preparação para conexão bancária", Icons.Default.AccountBalance) { openFinance = true } }
+            item { SectionHeader("Dados") }
             item { ProfileAction("Exportar backup", "Gerar cópia dos seus dados", Icons.Default.FileDownload) { vm.exportJson { backup = it } } }
             item { Text("Privacidade: seus lançamentos são armazenados localmente neste aparelho. Não há autenticação em nuvem nem conexão bancária nesta versão.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(4.dp)) }
             item { Text("DINEX 2.0 • Gestão financeira pessoal", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(12.dp)) }
@@ -256,30 +255,52 @@ class MainActivity : ComponentActivity() {
     if (goalDialog) GoalDialog({ goalDialog = false }) { n, v, d -> vm.saveGoal(n, v, d); goalDialog = false }
     if (budgetDialog) BudgetDialog(categories, { budgetDialog = false }) { id, name, value -> vm.saveBudget(id, name, value); budgetDialog = false }
     if (categoryDialog) CategoryDialog({ categoryDialog = false }) { n, k -> vm.saveCategory(n, k); categoryDialog = false }
-    if (openFinance) AlertDialog(onDismissRequest = { openFinance = false }, containerColor = Panel, title = { Text("Open Finance", color = White) }, text = { Text("A arquitetura está reservada para integração com um provedor autorizado. Nenhum banco está conectado nesta versão. O DINEX não solicita nem armazena senhas bancárias.", color = Muted) }, confirmButton = { TextButton(onClick = { openFinance = false }) { Text("Entendi", color = Accent) } })
     backup?.let { json -> val clipboard = LocalClipboardManager.current; AlertDialog(onDismissRequest = { backup = null }, containerColor = Panel, title = { Text("Backup preparado", color = White) }, text = { Text("JSON gerado (${json.length} caracteres). Copie para guardar em local seguro.", color = Muted) }, confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(json)); backup = null }) { Text("Copiar backup", color = Accent) } }, dismissButton = { TextButton(onClick = { backup = null }) { Text("Fechar") } }) }
 }
 
 @Composable private fun ProfileAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Accent); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Muted, fontSize = 10.sp) }; Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
 
 @Composable private fun TransactionDialog(accounts: List<AccountEntity>, categories: List<CategoryEntity>, initial: TransactionEntity? = null, onDismiss: () -> Unit, onSave: (Long, String, String, String, String, LocalDate, String, String, Boolean) -> Unit) {
-    var kind by remember { mutableStateOf(initial?.kind ?: "DESPESA") }; var amount by remember { mutableStateOf(initial?.let { "${it.amountCents / 100},${(it.amountCents % 100).toString().padStart(2, '0')}" } ?: "") }; var description by remember { mutableStateOf(initial?.description ?: "") }; var notes by remember { mutableStateOf(initial?.notes ?: "") }; var date by remember { mutableStateOf(initial?.let { LocalDate.ofEpochDay(it.dateEpochDay) } ?: LocalDate.now()) }; var time by remember { mutableStateOf(initial?.time ?: java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }; var recurring by remember { mutableStateOf(initial?.recurring ?: false) }; var categoryId by remember { mutableStateOf(initial?.categoryId ?: "") }; var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id ?: "") }; var error by remember { mutableStateOf<String?>(null) }
+    var kind by remember { mutableStateOf(initial?.kind ?: "DESPESA") }
+    var amount by remember { mutableStateOf(initial?.let { "${it.amountCents / 100},${(it.amountCents % 100).toString().padStart(2, '0')}" } ?: "") }
+    var description by remember { mutableStateOf(initial?.description ?: "") }
+    var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
     val filtered = categories.filter { it.kind == kind }
-    LaunchedEffect(filtered) { if (filtered.none { it.id == categoryId }) categoryId = filtered.firstOrNull()?.id ?: "" }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = Panel, title = { Text(if (initial == null) "Nova movimentação" else "Editar movimentação", color = White, fontWeight = FontWeight.Bold) }, text = {
-        Column(Modifier.fillMaxWidth().heightIn(max = 510.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected = kind == "DESPESA", onClick = { kind = "DESPESA" }, label = { Text("Despesa") }); FilterChip(selected = kind == "RECEITA", onClick = { kind = "RECEITA" }, label = { Text("Receita") }) }
-            DinexField(amount, { amount = it }, "Valor (ex.: 125,90)", KeyboardType.Decimal); DinexField(description, { description = it }, "Descrição")
-            Text("Categoria", color = Muted, fontSize = 11.sp); ChoiceDropdown(filtered.map { it.id to it.name }, categoryId, { categoryId = it })
-            Text("Conta", color = Muted, fontSize = 11.sp); ChoiceDropdown(accounts.map { it.id to "${it.name} (${it.type})" }, accountId, { accountId = it })
-            DinexField(date.toString(), { raw -> runCatching { date = LocalDate.parse(raw) } }, "Data (AAAA-MM-DD)")
-            DinexField(time, { time = it }, "Horário (HH:mm)")
-            DinexField(notes, { notes = it }, "Observações (opcional)")
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(recurring, { recurring = it }, colors = CheckboxDefaults.colors(checkedColor = Accent)); Text("Movimentação recorrente", color = White, fontSize = 12.sp) }
-            if (accounts.isEmpty()) Text("Cadastre uma conta antes de lançar movimentações.", color = Accent, fontSize = 11.sp)
-            error?.let { Text(it, color = Accent, fontSize = 11.sp) }
-        }
-    }, confirmButton = { TextButton(enabled = accounts.isNotEmpty(), onClick = { val cents = Money.parseCents(amount); if (cents == null || cents <= 0) error = "Informe um valor válido." else if (description.isBlank()) error = "Informe uma descrição." else if (categoryId.isBlank() || accountId.isBlank()) error = "Selecione categoria e conta." else onSave(cents, description, categoryId, accountId, kind, date, time, notes, recurring) }) { Text("Salvar", color = Accent) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Muted) } })
+    val defaultCategory = filtered.firstOrNull { it.name.equals("Outros", true) } ?: filtered.firstOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text(if (initial == null) "Nova movimentação" else "Editar movimentação", color = White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = kind == "DESPESA", onClick = { kind = "DESPESA" }, label = { Text("Despesa") })
+                    FilterChip(selected = kind == "RECEITA", onClick = { kind = "RECEITA" }, label = { Text("Receita") })
+                }
+                DinexField(amount, { amount = it }, "Valor (R$)", KeyboardType.Decimal)
+                DinexField(description, { description = it }, "Descrição (opcional)")
+                Text("Conta", color = Muted, fontSize = 11.sp)
+                if (accounts.isNotEmpty()) ChoiceDropdown(accounts.map { it.id to it.name }, accountId, { accountId = it })
+                else Text("Cadastre uma conta antes de lançar movimentações.", color = Accent, fontSize = 11.sp)
+                Text("Categoria: ${defaultCategory?.name ?: "Outros"} (automática)", color = Muted, fontSize = 11.sp)
+                Text("Data registrada automaticamente: ${initial?.let { LocalDate.ofEpochDay(it.dateEpochDay) } ?: LocalDate.now()}", color = Muted, fontSize = 10.sp)
+                error?.let { Text(it, color = Accent, fontSize = 11.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = accounts.isNotEmpty(), onClick = {
+                val cents = Money.parseCents(amount)
+                if (cents == null || cents <= 0) error = "Informe um valor válido."
+                else if (accountId.isBlank()) error = "Selecione uma conta."
+                else if (defaultCategory == null) error = "Não há categorias disponíveis para esse tipo."
+                else onSave(cents, description.ifBlank { defaultCategory.name }, defaultCategory.id, accountId, kind,
+                    initial?.let { LocalDate.ofEpochDay(it.dateEpochDay) } ?: LocalDate.now(), "00:00", "", false)
+            }) { Text("Salvar", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Muted) } }
+    )
 }
 
 @Composable private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long, Long, Int, Int) -> Unit) {
